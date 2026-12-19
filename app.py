@@ -566,11 +566,50 @@ def fetch_and_parse_metar(stations_meta, selected_countries):
             weather = ""
             sky = ""
             obs_time = row.get("observation_time", "")
-
             try:
                 obs = Metar.Metar(raw_text)
             except Exception as e:
-                print(f"[METAR INIT ERROR] {station_id}: {e}")
+                print(f"[METAR INIT ERROR] {station_id}: {e} -> берем данные из CSV")
+
+                temp = _safe_float(row.get("temp_c"))
+                dewpt = _safe_float(row.get("dewpoint_c"))
+
+                pressure = _safe_float(row.get("sea_level_pressure_mb"))
+                if pressure is None:
+                    altim_in_hg = _safe_float(row.get("altim_in_hg"))
+                    if altim_in_hg is not None:
+                        pressure = round(altim_in_hg * 33.8639, 1)
+
+                wd = _safe_float(row.get("wind_dir_degrees"))
+                wind_dir = int(wd) if wd is not None else None
+
+                ws_kt = _safe_float(row.get("wind_speed_kt"))
+                wind_speed = round(ws_kt * 0.514444, 1) if ws_kt is not None else None
+
+                wg_kt = _safe_float(row.get("wind_gust_kt"))
+                wind_gust = round(wg_kt * 0.514444, 1) if wg_kt is not None else None
+
+                vis_mi = _safe_float(row.get("visibility_statute_mi"))
+                if vis_mi is not None:
+                    vis_m = int(round(vis_mi * 1609.34))
+                    vis = "10 км и более" if vis_m >= 9990 else f"{vis_m} м"
+
+                # Явление погоды или облачность из CSV
+                wx_str = (row.get("wx_string") or "").strip()
+                sky_cover = (row.get("sky_cover") or "").strip().upper()
+                sky_map = {
+                    "SKC": "Ясно",
+                    "CLR": "Ясно",
+                    "CAVOK": "Ясно (CAVOK)",
+                    "NSC": "Без существенной облачности",
+                    "FEW": "Малооблачно (1–2/8)",
+                    "SCT": "Переменная облачность (3–4/8)",
+                    "BKN": "Значительная облачность (5–7/8)",
+                    "OVC": "Пасмурно (8/8)",
+                }
+                weather = wx_str if wx_str else sky_map.get(sky_cover, "")
+                sky = f"{sky_cover} {row.get('cloud_base_ft_agl', '')}".strip()
+
                 results.append({
                     "type": "METAR",
                     "id": station_id,
@@ -579,15 +618,15 @@ def fetch_and_parse_metar(stations_meta, selected_countries):
                     "lat": lat,
                     "lon": lon,
                     "time": obs_time,
-                    "temp": None,
-                    "dewpoint": None,
-                    "pressure_hpa": None,
-                    "wind_dir": None,
-                    "wind_speed_ms": None,
-                    "wind_gust_ms": None,
-                    "visibility": None,
-                    "weather": "",
-                    "clouds": "",
+                    "temp": round(temp, 1) if temp is not None else None,
+                    "dewpoint": round(dewpt, 1) if dewpt is not None else None,
+                    "pressure_hpa": round(pressure, 1) if pressure is not None else None,
+                    "wind_dir": wind_dir,
+                    "wind_speed_ms": wind_speed,
+                    "wind_gust_ms": wind_gust,
+                    "visibility": vis,
+                    "weather": weather,
+                    "clouds": sky,
                     "raw": raw_text,
                 })
                 continue
@@ -682,7 +721,13 @@ def fetch_and_parse_metar(stations_meta, selected_countries):
 
     return results
 
-
+def _safe_float(val):
+    try:
+        if val is None or str(val).strip() == "":
+            return None
+        return float(val)
+    except (ValueError, TypeError):
+        return None
 def build_ogimet_synop_url():
     now_utc = datetime.now(timezone.utc)
     start_utc = now_utc - timedelta(hours=6)
