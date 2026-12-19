@@ -177,33 +177,65 @@
             color: #fff;
             font-weight: 700;
             font-size: 12px;
-            border: 2px solid #fff;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.55);
-            text-shadow: 0 1px 2px rgba(0,0,0,0.7);
+            border: 4px solid #ffffff;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
             line-height: 1.05;
             cursor: pointer;
             transition: transform 0.12s ease;
         }
         .wx-badge:hover {
-            transform: scale(1.1);
+            transform: scale(1.12);
             z-index: 999;
         }
         .wx-synop {
             border-radius: 50%;
-            width: 42px;
-            height: 42px;
+            width: 46px;
+            height: 46px;
         }
         .wx-metar {
-            border-radius: 6px;
-            width: 48px;
-            height: 38px;
-            border-color: #fde047;
+            border-radius: 8px;
+            width: 52px;
+            height: 42px;
         }
         .wx-sub {
             font-size: 9px;
             font-weight: 500;
             opacity: 0.92;
             margin-top: 1px;
+        }
+
+        /* Легенда цветов обводки */
+        .wx-legend {
+            position: fixed;
+            bottom: 32px;
+            right: 10px;
+            background: rgba(15, 23, 42, 0.86);
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 11px;
+            color: #e2e8f0;
+            z-index: 15;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            max-width: 340px;
+            backdrop-filter: blur(4px);
+        }
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+        }
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            border: 2.5px solid #fff;
+            background: transparent;
+            flex-shrink: 0;
         }
 
         .mapboxgl-popup {
@@ -396,6 +428,9 @@
                 right: auto;
                 width: 240px;
             }
+            .wx-legend {
+                display: none;
+            }
         }
     </style>
 </head>
@@ -445,6 +480,17 @@
 
 <div id="map"></div>
 
+<div class="wx-legend" title="Цвет обводки метки по погодным явлениям">
+    <span class="legend-item"><span class="legend-dot" style="border-color:#facc15"></span>Ясно</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#ca8a04"></span>Перем.</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#94a3b8"></span>Облачно</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#38bdf8"></span>Дождь</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#0284c7"></span>Смеш.</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#1d4ed8"></span>Снег</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#475569"></span>Туман</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#a855f7"></span>Гроза</span>
+</div>
+
 <div class="mobile-sheet-backdrop" id="sheet-backdrop" onclick="closeMobileSheet()"></div>
 <div class="mobile-sheet" id="mobile-sheet" role="dialog" aria-modal="true">
     <div class="mobile-sheet-bar">
@@ -488,7 +534,6 @@
         synopMarkers.forEach(m => e.target.checked ? m.addTo(map) : m.remove());
     });
 
-    // Закрытие меню стран при клике вне него
     document.addEventListener('click', (e) => {
         const picker = document.querySelector('.country-picker');
         if (!picker.contains(e.target)) {
@@ -573,6 +618,7 @@
         document.getElementById('sheet-backdrop').style.display = 'none';
     }
 
+    // Цвет заливки метки по температуре
     function getTempColor(t) {
         if (t === null || t === undefined) return '#64748b';
         if (t <= -15) return '#1e3a8a';
@@ -584,9 +630,59 @@
         return '#dc2626';
     }
 
+    // Цвет обводки метки по погодным явлениям / облачности
+    function getWeatherBorderColor(weather) {
+        const w = (weather || '').toLowerCase();
+        if (!w) return '#ffffff';
+
+        // 8. Гроза / шквал / град / смерч
+        if (/(гроз|шквал|смерч|торнадо|град)/.test(w)) {
+            return '#a855f7'; // фиолетовый
+        }
+        // 6. Смешанные / замерзающие осадки
+        if (/(дожд.*снег|снег.*дожд|морос.*дожд|замерзающ|ледян\w*\s+дожд|гололед)/.test(w)) {
+            return '#31b2f5'; // между светло-голубым и темно-синим
+        }
+        // 5. Снег / метель / поземок / крупа
+        if (/(снег|снежн|метель|поземок|алмазная пыль)/.test(w)) {
+            return '#0d3aba'; // темно-синий
+        }
+        // 4. Дождь / морось / ливень
+        if (/(дожд|морос|ливн|жидк\w*\s+осадк)/.test(w)) {
+            return '#02ba4f'; // светло-голубой
+        }
+        // 7. Туман / мгла / дымка / дым / пыль
+        if (/(туман|мгла|дымк|дым|пыль|песок|небо не видно|небо скрыто)/.test(w)) {
+            return '#727c8a'; // темно-серый
+        }
+        // 2. Переменная облачность
+        if (/(переменн|облачно с прояснениями)/.test(w)) {
+            return '#f7d792'; // приглушенный желтый
+        }
+        // 3. Облачно / пасмурно
+        if (/(пасмурн|значительн|облачн)/.test(w)) {
+            return '#c4c4ad'; // серый
+        }
+        // 1. Ясно / малооблачно
+        if (/(ясно|малооблачн|без существенной|не обнаружена)/.test(w)) {
+            return '#fccd0f'; // яркий желтый
+        }
+        return '#e2e8f0';
+    }
+
+    // Перевод градусов ветра в текстовое направление (8 румбов)
+    function degToCompass(deg) {
+        const dirs = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
+        const normalized = ((deg % 360) + 360) % 360;
+        const idx = Math.round(normalized / 45) % 8;
+        return dirs[idx];
+    }
+
     function formatWind(dir, speed, gust) {
         if (speed === null || speed === undefined) return '—';
-        let str = `${dir !== null && dir !== undefined ? dir + '°' : 'перем.'}, ${speed} м/с`;
+        if (speed === 0) return 'Штиль';
+        const dirText = (dir !== null && dir !== undefined) ? degToCompass(dir) : 'Перем.';
+        let str = `${dirText}, ${speed} м/с`;
         if (gust) str += ` (порывы ${gust})`;
         return str;
     }
@@ -662,10 +758,13 @@
                 ? (st.temp > 0 ? `+${st.temp}°` : `${st.temp}°`)
                 : 'N/A';
             const bg = getTempColor(st.temp);
+            const borderColor = getWeatherBorderColor(st.weather);
 
             const el = document.createElement('div');
             el.className = `wx-badge ${isMetar ? 'wx-metar' : 'wx-synop'}`;
             el.style.background = bg;
+            el.style.borderColor = borderColor;
+            el.style.boxShadow = `0 0 8px ${borderColor}99, 0 2px 6px rgba(0,0,0,0.65)`;
             el.innerHTML = `<span>${tempBadge}</span><span class="wx-sub">${st.id}</span>`;
 
             el.addEventListener('click', (e) => {
@@ -678,7 +777,7 @@
                 } else {
                     if (activeDesktopPopup) activeDesktopPopup.remove();
                     activeDesktopPopup = new mapboxgl.Popup({
-                        offset: 20,
+                        offset: 22,
                         maxWidth: '340px',
                         focusAfterOpen: false
                     })
