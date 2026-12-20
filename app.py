@@ -21,9 +21,12 @@ app = Flask(__name__)
 METAR_URL = "https://aviationweather.gov/data/cache/metars.cache.csv.gz"
 METAR_STATIONS_FILE = os.path.join(BASE_DIR, "stations.cache.json")
 SYNOP_STATIONS_FILE = os.path.join(BASE_DIR, "station.csv")
+WW_ICON_BASE_URL = "https://raw.githubusercontent.com/roe-dl/weathericons/master/ww-colored"
+
 ICAO_COUNTRY_OVERRIDE = {
     "UMKK": "RU",  # Калининград (Храброво) — РФ, хотя префикс UM общий с Беларусью
 }
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
 }
@@ -271,6 +274,48 @@ def _extract_val(field):
     return field
 
 
+def _safe_float(val):
+    try:
+        if val is None or str(val).strip() == "":
+            return None
+        return float(val)
+    except (ValueError, TypeError):
+        return None
+
+
+def extract_wmo_code(wx_obj):
+    """Извлекает числовой код present_weather (0–99) из результата pymetdecoder."""
+    code = None
+    if isinstance(wx_obj, dict):
+        val = wx_obj.get("value")
+        if isinstance(val, (int, float)):
+            code = int(val)
+        elif isinstance(val, str) and val.strip().isdigit():
+            code = int(val.strip())
+    elif isinstance(wx_obj, (int, float)):
+        code = int(wx_obj)
+    elif isinstance(wx_obj, str):
+        s = wx_obj.strip()
+        if s.isdigit():
+            code = int(s)
+
+    if code is None:
+        return None
+    # Приводим расширенные коды автостанций (100–199) к базовому диапазону 00–99
+    if 100 <= code <= 199:
+        code -= 100
+    if 0 <= code <= 99:
+        return code
+    return None
+
+
+def get_ww_icon_url(code):
+    """Возвращает URL иконки из roe-dl/weathericons/ww-colored для кода WMO 00–99."""
+    if code is None:
+        return ""
+    return f"{WW_ICON_BASE_URL}/wmo4677_ww{code:02d}.svg"
+
+
 def extract_synop_cloud_text(decoded, raw_msg):
     """Извлекает силу облачности (1–8 октантов) из декодированного SYNOP или группы Nddff."""
     oktas = None
@@ -404,7 +449,6 @@ def load_all_metar_stations():
         if not icao or lat is None or lon is None or lat <= -90 or lon <= -180:
             continue
 
-        # Если для ICAO задано явное переопределение (например, UMKK -> RU), применяем его
         if icao in ICAO_COUNTRY_OVERRIDE:
             country = ICAO_COUNTRY_OVERRIDE[icao]
         elif not country:
@@ -511,7 +555,7 @@ def load_synop_stations():
 
 
 def fetch_and_parse_metar(stations_meta, selected_countries):
-    """Скачивает metars.cache.csv.gz, фильтрует по countryId и парсит строго через python-metar."""
+    """Скачивает metars.cache.csv.gz, фильтрует по countryId и парсит через python-metar с fallback на CSV."""
     results = []
     allowed_stations = {
         icao: meta
@@ -566,6 +610,7 @@ def fetch_and_parse_metar(stations_meta, selected_countries):
             weather = ""
             sky = ""
             obs_time = row.get("observation_time", "")
+
             try:
                 obs = Metar.Metar(raw_text)
             except Exception as e:
@@ -594,7 +639,6 @@ def fetch_and_parse_metar(stations_meta, selected_countries):
                     vis_m = int(round(vis_mi * 1609.34))
                     vis = "10 км и более" if vis_m >= 9990 else f"{vis_m} м"
 
-                # Явление погоды или облачность из CSV
                 wx_str = (row.get("wx_string") or "").strip()
                 sky_cover = (row.get("sky_cover") or "").strip().upper()
                 sky_map = {
@@ -721,13 +765,7 @@ def fetch_and_parse_metar(stations_meta, selected_countries):
 
     return results
 
-def _safe_float(val):
-    try:
-        if val is None or str(val).strip() == "":
-            return None
-        return float(val)
-    except (ValueError, TypeError):
-        return None
+
 def build_ogimet_synop_url():
     now_utc = datetime.now(timezone.utc)
     start_utc = now_utc - timedelta(hours=6)
@@ -832,13 +870,17 @@ def fetch_and_parse_synop(stations_meta):
             if pressure is None:
                 pressure = _extract_val(decoded.get("station_pressure"))
 
-            wind_speed = _extract_val(decoded.get("wind_speed"))
-            wind_dir = _extract_val(decoded.get("wind_direction"))
+            wind_block = decoded.get("surface_wind") or {}
+            wind_speed = _extract_val(wind_block.get("speed"))
+            wind_dir = _extract_val(wind_block.get("direction"))
 
             vis_val = _extract_val(decoded.get("visibility"))
             vis = f"{vis_val} м" if vis_val is not None else None
 
-            weather = format_wmo_weather(decoded.get("present_weather"), decoded, clean_msg)
+            wx_raw = decoded.get("present_weather")
+            weather_code = extract_wmo_code(wx_raw)
+            weather_icon = get_ww_icon_url(weather_code)
+            weather = format_wmo_weather(wx_raw, decoded, clean_msg)
 
             obs_time_obj = decoded.get("obs_time")
             obs_time = ""
@@ -863,6 +905,8 @@ def fetch_and_parse_synop(stations_meta):
                 "wind_speed_ms": round(float(wind_speed), 1) if isinstance(wind_speed, (int, float)) else None,
                 "visibility": vis,
                 "weather": weather,
+                "weather_code": weather_code,
+                "weather_icon": weather_icon,
                 "raw": msg,
             })
     except Exception as e:

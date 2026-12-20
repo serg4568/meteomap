@@ -190,8 +190,16 @@
         }
         .wx-synop {
             border-radius: 50%;
-            width: 46px;
-            height: 46px;
+            width: 50px;
+            height: 50px;
+            padding: 2px;
+        }
+        .wx-icon {
+            width: 24px;
+            height: 24px;
+            object-fit: contain;
+            display: block;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
         }
         .wx-metar {
             border-radius: 8px;
@@ -296,6 +304,15 @@
             font-weight: 600;
             font-size: 12.5px;
             margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .banner-icon {
+            width: 28px;
+            height: 28px;
+            object-fit: contain;
+            flex-shrink: 0;
         }
         .popup-grid {
             display: grid;
@@ -481,13 +498,13 @@
 <div id="map"></div>
 
 <div class="wx-legend" title="Цвет обводки метки по погодным явлениям">
-    <span class="legend-item"><span class="legend-dot" style="border-color:#facc15"></span>Ясно</span>
-    <span class="legend-item"><span class="legend-dot" style="border-color:#ca8a04"></span>Перем.</span>
-    <span class="legend-item"><span class="legend-dot" style="border-color:#94a3b8"></span>Облачно</span>
-    <span class="legend-item"><span class="legend-dot" style="border-color:#38bdf8"></span>Дождь</span>
-    <span class="legend-item"><span class="legend-dot" style="border-color:#0284c7"></span>Смеш.</span>
-    <span class="legend-item"><span class="legend-dot" style="border-color:#1d4ed8"></span>Снег</span>
-    <span class="legend-item"><span class="legend-dot" style="border-color:#475569"></span>Туман</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#fccd0f"></span>Ясно</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#f7d792"></span>Перем.</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#c4c4ad"></span>Облачно</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#02ba4f"></span>Дождь</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#31b2f5"></span>Смеш.</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#0d3aba"></span>Снег</span>
+    <span class="legend-item"><span class="legend-dot" style="border-color:#727c8a"></span>Туман</span>
     <span class="legend-item"><span class="legend-dot" style="border-color:#a855f7"></span>Гроза</span>
 </div>
 
@@ -637,35 +654,35 @@
 
         // 8. Гроза / шквал / град / смерч
         if (/(гроз|шквал|смерч|торнадо|град)/.test(w)) {
-            return '#a855f7'; // фиолетовый
+            return '#a855f7';
         }
         // 6. Смешанные / замерзающие осадки
         if (/(дожд.*снег|снег.*дожд|морос.*дожд|замерзающ|ледян\w*\s+дожд|гололед)/.test(w)) {
-            return '#31b2f5'; // между светло-голубым и темно-синим
+            return '#31b2f5';
         }
         // 5. Снег / метель / поземок / крупа
         if (/(снег|снежн|метель|поземок|алмазная пыль)/.test(w)) {
-            return '#0d3aba'; // темно-синий
+            return '#0d3aba';
         }
         // 4. Дождь / морось / ливень
         if (/(дожд|морос|ливн|жидк\w*\s+осадк)/.test(w)) {
-            return '#02ba4f'; // светло-голубой
+            return '#02ba4f';
         }
         // 7. Туман / мгла / дымка / дым / пыль
         if (/(туман|мгла|дымк|дым|пыль|песок|небо не видно|небо скрыто)/.test(w)) {
-            return '#727c8a'; // темно-серый
+            return '#727c8a';
         }
         // 2. Переменная облачность
         if (/(переменн|облачно с прояснениями)/.test(w)) {
-            return '#f7d792'; // приглушенный желтый
+            return '#f7d792';
         }
         // 3. Облачно / пасмурно
         if (/(пасмурн|значительн|облачн)/.test(w)) {
-            return '#c4c4ad'; // серый
+            return '#c4c4ad';
         }
         // 1. Ясно / малооблачно
         if (/(ясно|малооблачн|без существенной|не обнаружена)/.test(w)) {
-            return '#fccd0f'; // яркий желтый
+            return '#fccd0f';
         }
         return '#e2e8f0';
     }
@@ -765,7 +782,15 @@
             el.style.background = bg;
             el.style.borderColor = borderColor;
             el.style.boxShadow = `0 0 8px ${borderColor}99, 0 2px 6px rgba(0,0,0,0.65)`;
-            el.innerHTML = `<span>${tempBadge}</span><span class="wx-sub">${st.id}</span>`;
+
+            if (isMetar) {
+                el.innerHTML = `<span>${tempBadge}</span><span class="wx-sub">${st.id}</span>`;
+            } else {
+                const iconHtml = st.weather_icon
+                    ? `<img class="wx-icon" src="${st.weather_icon}" alt="" onerror="this.style.display='none'">`
+                    : '';
+                el.innerHTML = `${iconHtml}<span>${tempBadge}</span>`;
+            }
 
             el.addEventListener('click', (e) => {
                 e.stopPropagation();
